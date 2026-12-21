@@ -1,0 +1,6 @@
+{
+  "name": "Kuş Günlüğü",
+  "description": "Gerçek fiziksel defter hissiyatlı, bulut senkronizasyonlu, çizim defterli, konum kayıtlı ve yapay zeka destekli özel günlük uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

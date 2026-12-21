@@ -1,0 +1,243 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPaperType(paperType) {
+      return paperType is string && paperType in ['LINED', 'GRID', 'DOTTED', 'BLANK', 'VINTAGE'];
+    }
+
+    // --- Entity Validation Blueprints ---
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.totalPageQuota is int && data.totalPageQuota >= 100 && data.totalPageQuota <= 1000000 &&
+             data.pagesCreatedCount is int && data.pagesCreatedCount >= 0 && data.pagesCreatedCount <= 1000000 &&
+             data.pointsBalance is int && data.pointsBalance >= 0 && data.pointsBalance <= 10000000 &&
+             data.purchasedPackCount is int && data.purchasedPackCount >= 0 && data.purchasedPackCount <= 10000 &&
+             data.currentStreakDays is int && data.currentStreakDays >= 0 && data.currentStreakDays <= 10000 &&
+             data.lastJournalDate is string && data.lastJournalDate.size() <= 20 &&
+             data.lastOpenedPageId is string && data.lastOpenedPageId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidJournalPage(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 1000000 &&
+             data.title is string && data.title.size() <= 200 &&
+             data.content is string && data.content.size() <= 50000 &&
+             isValidPaperType(data.paperType) &&
+             data.tags is list && data.tags.size() <= 20 && (data.tags.size() == 0 || data.tags[0] is string) &&
+             data.mediaItems is list && data.mediaItems.size() <= 25 && (data.mediaItems.size() == 0 || data.mediaItems[0] is map) &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+             (!('locationLat' in data) || data.locationLat == null || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90)) &&
+             (!('locationLng' in data) || data.locationLng == null || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180)) &&
+             (!('locationName' in data) || data.locationName == null || (data.locationName is string && data.locationName.size() <= 200)) &&
+             (!('locationAddress' in data) || data.locationAddress == null || (data.locationAddress is string && data.locationAddress.size() <= 400)) &&
+             (!('locationSavedAtMillis' in data) || data.locationSavedAtMillis == null || (data.locationSavedAtMillis is int && data.locationSavedAtMillis >= 0)) &&
+             (!('lastAiSummary' in data) || data.lastAiSummary == null || (data.lastAiSummary is string && data.lastAiSummary.size() <= 4000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedDrawing(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.localFilePath is string && data.localFilePath.size() >= 1 && data.localFilePath.size() <= 500 &&
+             data.attachedPageId is string && data.attachedPageId.size() <= 128 &&
+             data.strokeCount is int && data.strokeCount >= 0 && data.strokeCount <= 100000 &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDailyLog(data, userId, dateKey) {
+      return data.userId is string && data.userId == userId && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.dateKey is string && data.dateKey == dateKey && data.dateKey.size() >= 8 && data.dateKey.size() <= 12 &&
+             data.completedQuestIds is list && data.completedQuestIds.size() <= 20 && (data.completedQuestIds.size() == 0 || data.completedQuestIds[0] is string) &&
+             data.rewardedGameIds is list && data.rewardedGameIds.size() <= 20 && (data.rewardedGameIds.size() == 0 || data.rewardedGameIds[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'totalPageQuota', 'pagesCreatedCount',
+                         'pointsBalance', 'purchasedPackCount', 'currentStreakDays',
+                         'lastJournalDate', 'lastOpenedPageId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'totalPageQuota', 'pagesCreatedCount',
+                         'pointsBalance', 'purchasedPackCount', 'currentStreakDays',
+                         'lastJournalDate', 'lastOpenedPageId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().totalPageQuota == 100 &&
+                       incoming().pagesCreatedCount == 0 &&
+                       incoming().purchasedPackCount == 0 &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().pagesCreatedCount >= existing().pagesCreatedCount &&
+                       incoming().totalPageQuota >= existing().totalPageQuota &&
+                       incoming().purchasedPackCount >= existing().purchasedPackCount &&
+                       (
+                         // Action 1: Update page economy, streak, points, or display info
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'totalPageQuota', 'pagesCreatedCount', 'pointsBalance',
+                           'purchasedPackCount', 'currentStreakDays', 'lastJournalDate',
+                           'lastOpenedPageId', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /pages/{pageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(pageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(pageId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'pageNumber', 'title', 'content', 'paperType',
+                           'tags', 'mediaItems', 'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'pageNumber', 'title', 'content', 'paperType',
+                           'tags', 'mediaItems', 'createdAtMillis', 'locationLat', 'locationLng',
+                           'locationName', 'locationAddress', 'locationSavedAtMillis',
+                           'lastAiSummary', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidJournalPage(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(pageId) &&
+                         isValidJournalPage(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().pageNumber == existing().pageNumber &&
+                         incoming().createdAtMillis == existing().createdAtMillis &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action 1: Edit page text, paper style, tags, or media
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'content', 'paperType', 'tags', 'mediaItems', 'updatedAt'
+                           ]) ||
+                           // Action 2: Attach or update Google Maps location
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'locationLat', 'locationLng', 'locationName', 'locationAddress',
+                             'locationSavedAtMillis', 'updatedAt'
+                           ]) ||
+                           // Action 3: Save AI page summary
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'lastAiSummary', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(pageId);
+      }
+
+      match /drawings/{drawingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(drawingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(drawingId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'localFilePath', 'attachedPageId',
+                           'strokeCount', 'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'localFilePath', 'attachedPageId',
+                           'strokeCount', 'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSavedDrawing(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(drawingId) &&
+                         isValidSavedDrawing(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAtMillis == existing().createdAtMillis &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'attachedPageId', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(drawingId);
+      }
+
+      match /dailyLogs/{dateKey} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(dateKey);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(dateKey) &&
+                         incoming().keys().hasAll([
+                           'userId', 'dateKey', 'completedQuestIds', 'rewardedGameIds',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'dateKey', 'completedQuestIds', 'rewardedGameIds',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidDailyLog(incoming(), userId, dateKey);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(dateKey) &&
+                         isValidDailyLog(incoming(), userId, dateKey) &&
+                         incoming().userId == existing().userId &&
+                         incoming().dateKey == existing().dateKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().completedQuestIds.size() >= existing().completedQuestIds.size() &&
+                         incoming().rewardedGameIds.size() >= existing().rewardedGameIds.size() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'completedQuestIds', 'rewardedGameIds', 'updatedAt'
+                         ]);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

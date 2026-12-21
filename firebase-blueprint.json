@@ -1,0 +1,138 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User journal economy, page quota, points balance, and writing streak.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "totalPageQuota": { "type": "integer", "description": "Total lifetime page quota (starts at 100 free pages + purchased packs)." },
+        "pagesCreatedCount": { "type": "integer", "description": "Monotonic count of pages ever created (never decreases on delete)." },
+        "pointsBalance": { "type": "integer", "description": "Current spendable points balance earned from games and quests." },
+        "purchasedPackCount": { "type": "integer", "description": "Number of 100-page packs purchased." },
+        "currentStreakDays": { "type": "integer", "description": "Current consecutive journaling streak in days." },
+        "lastJournalDate": { "type": "string", "description": "YYYY-MM-DD of the most recent journal writing day." },
+        "lastOpenedPageId": { "type": "string", "description": "Document ID of the last opened journal page." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "totalPageQuota",
+        "pagesCreatedCount",
+        "pointsBalance",
+        "purchasedPackCount",
+        "currentStreakDays",
+        "lastJournalDate",
+        "lastOpenedPageId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JournalPage": {
+      "title": "JournalPage",
+      "description": "A physical notebook page with text, paper style, tags, media references, optional Google Maps location, and cached AI summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "pageNumber": { "type": "integer", "description": "Sequential page number inside the notebook." },
+        "title": { "type": "string", "description": "Page title." },
+        "content": { "type": "string", "description": "Journal body text." },
+        "paperType": {
+          "type": "string",
+          "enum": ["LINED", "GRID", "DOTTED", "BLANK", "VINTAGE"],
+          "description": "Physical paper texture style."
+        },
+        "tags": { "type": "array", "description": "Bounded list of up to 20 page tags." },
+        "mediaItems": { "type": "array", "description": "Bounded list of up to 25 attached photo, video, drawing, or file descriptors." },
+        "createdAtMillis": { "type": "integer", "description": "Epoch milliseconds at page creation for elapsed years calculation." },
+        "locationLat": { "type": "number", "description": "Optional Google Maps latitude." },
+        "locationLng": { "type": "number", "description": "Optional Google Maps longitude." },
+        "locationName": { "type": "string", "description": "Optional place or landmark label." },
+        "locationAddress": { "type": "string", "description": "Optional reverse-geocoded address." },
+        "locationSavedAtMillis": { "type": "integer", "description": "Optional timestamp when location was pinned." },
+        "lastAiSummary": { "type": "string", "description": "Optional cached Gemini summary of this page." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "pageNumber",
+        "title",
+        "content",
+        "paperType",
+        "tags",
+        "mediaItems",
+        "createdAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedDrawing": {
+      "title": "SavedDrawing",
+      "description": "Metadata for a user drawing saved locally as PNG and optionally attached to a journal page.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Drawing title." },
+        "localFilePath": { "type": "string", "description": "App-private PNG file path." },
+        "attachedPageId": { "type": "string", "description": "Optional journal page ID where this drawing is attached." },
+        "strokeCount": { "type": "integer", "description": "Number of drawing elements on canvas." },
+        "createdAtMillis": { "type": "integer", "description": "Creation epoch milliseconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "title",
+        "localFilePath",
+        "attachedPageId",
+        "strokeCount",
+        "createdAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyActivityLog": {
+      "title": "DailyActivityLog",
+      "description": "Per-day anti-abuse record of completed quests and rewarded mini-games.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "dateKey": { "type": "string", "description": "Calendar day key (YYYY-MM-DD)." },
+        "completedQuestIds": { "type": "array", "description": "List of quest IDs already rewarded today." },
+        "rewardedGameIds": { "type": "array", "description": "List of mini-game IDs already rewarded today." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "completedQuestIds",
+        "rewardedGameIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile, page economy, points, and streak state."
+    },
+    "/users/{userId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/JournalPage" },
+      "description": "User's private notebook pages."
+    },
+    "/users/{userId}/drawings/{drawingId}": {
+      "schema": { "$ref": "#/entities/SavedDrawing" },
+      "description": "User's saved sketchbook drawings."
+    },
+    "/users/{userId}/dailyLogs/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyActivityLog" },
+      "description": "User's daily quest and mini-game reward tracking."
+    }
+  }
+}
